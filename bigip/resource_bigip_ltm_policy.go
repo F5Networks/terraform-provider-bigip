@@ -167,6 +167,15 @@ func resourceBigipLtmPolicy() *schema.Resource {
 										Optional: true,
 										// Computed: true,
 										Default: true,
+										DiffSuppressFunc: func(k, old, new string, d *schema.ResourceData) bool {
+											if old == "false" && new == "true" {
+												flowKey := strings.TrimSuffix(k, "connection") + "flow"
+												if v, ok := d.GetOk(flowKey); ok && v.(bool) {
+													return true
+												}
+											}
+											return false
+										},
 									},
 									"cookie_hash": {
 										Type:     schema.TypeBool,
@@ -240,6 +249,11 @@ func resourceBigipLtmPolicy() *schema.Resource {
 									},
 									"facility": {
 										Type:     schema.TypeString,
+										Optional: true,
+										Computed: true,
+									},
+									"flow": {
+										Type:     schema.TypeBool,
 										Optional: true,
 										Computed: true,
 									},
@@ -1315,6 +1329,15 @@ func dataToPolicy(name string, d *schema.ResourceData) bigip.Policy {
 						a.Select = false
 						a.Forward = false
 						a.Pool = ""
+					}
+					if a.Flow {
+						connExplicit := false
+						if rawAction.Type().IsObjectType() && rawAction.Type().HasAttribute("connection") {
+							connExplicit = ctyValIsSet(rawAction.GetAttr("connection"))
+						}
+						if !connExplicit {
+							a.Connection = false
+						}
 					}
 					policyRulesActions = append(policyRulesActions, a)
 				}

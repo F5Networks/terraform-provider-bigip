@@ -1,5 +1,16 @@
 ## Unreleased
 
+## 1.30.0 (December 19, 2026)
+
+# Features additions:
+
+- Added `bigip_net_route_domain` resource for managing BIG-IP route domains, including `strict` isolation and `vlans` membership
+- Added `flow` action attribute to `bigip_ltm_policy` rule actions, supporting connection resets (`flow reset`) on BIG-IP TMOS 21.1.x+ (Case 01356467)
+
+# Bug Fixes:
+
+- Fixed `bigip_ltm_datagroup` record names containing `&`, `<` or `>` being sent JSON-escaped (for example `\u0026`), which BIG-IP rejects or truncates
+
 ## 1.29.0 (October 6, 2026)
 
 # Features additions:

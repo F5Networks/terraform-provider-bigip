@@ -1,12 +1,12 @@
 ---
-page_title: "Interface and trunk naming: TMOS (i-Series) vs F5OS (r-Series/VELOS)"
+page_title: "Interface and trunk naming: TMOS (iSeries) vs F5OS (rSeries/VELOS)"
 description: |-
-  Naming-convention differences between TMOS physical interfaces/trunks and F5OS interfaces/LAGs, for mapping i-Series configuration to r-Series or VELOS.
+  Naming-convention differences between TMOS physical interfaces/trunks and F5OS interfaces/LAGs, for mapping iSeries configuration to rSeries or VELOS.
 ---
 
-# Interface and trunk naming: TMOS (i-Series) vs F5OS (r-Series/VELOS)
+# Interface and trunk naming: TMOS (iSeries) vs F5OS (rSeries/VELOS)
 
-This guide documents the naming-convention differences between TMOS (BIG-IP i-Series) physical interfaces and trunks, and their F5OS equivalents, for use alongside the [`bigip_net_interfaces`](../data-sources/bigip_net_interfaces.html) and [`bigip_net_trunks`](../data-sources/bigip_net_trunks.html) (or, for a single already-known trunk name, [`bigip_net_trunk`](../data-sources/bigip_net_trunk.html)) data sources when planning an i-Series -> r-Series (or VELOS) migration.
+This guide documents the naming-convention differences between TMOS (BIG-IP iSeries) physical interfaces and trunks, and their F5OS equivalents, for use alongside the [`bigip_net_interfaces`](../data-sources/bigip_net_interfaces.html) and [`bigip_net_trunks`](../data-sources/bigip_net_trunks.html) (or, for a single already-known trunk name, [`bigip_net_trunk`](../data-sources/bigip_net_trunk.html)) data sources when planning an iSeries -> rSeries (or VELOS) migration.
 
 ~> **Important** The mapping is **not 1:1** in either direction: interface names differ, LAG configuration is structured differently (see [Trunk -> LAG mapping](#trunk-lag-mapping-is-not-11) below), and F5OS requires an additional up-front step (port groups) with no TMOS equivalent. Treat everything below as a starting point for manual/scripted mapping, not something to blindly substitute name-for-name.
 
@@ -14,13 +14,13 @@ This guide documents the naming-convention differences between TMOS (BIG-IP i-Se
 
 | Platform | Convention | Example | Notes |
 |---|---|---|---|
-| TMOS (i-Series, VE) | `<blade>.<port>` | `1.1`, `1.2` | Single-appliance platforms (i-Series, VE) are always blade `1`; the blade number only varies on chassis platforms (VIPRION). `mgmt` is the dedicated management interface, named literally, not numbered. |
+| TMOS (iSeries, VE) | `<blade>.<port>` | `1.1`, `1.2` | Single-appliance platforms (iSeries, VE) are always blade `1`; the blade number only varies on chassis platforms (VIPRION). `mgmt` is the dedicated management interface, named literally, not numbered. |
 | F5OS-A (rSeries: r2000/r4000/r5000/r10000/r12000) | `<port>.0` | `1.0`, `2.0`, ... `20.0` | **No blade prefix** -- rSeries appliances are single-node, so there's nothing to prefix. Port count varies by model: r2000/r4000 have 8 ports (`1.0`-`8.0`), r5000 has 10 (`1.0`-`10.0`), r10000/r12000 have 20 (`1.0`-`20.0`). |
 | F5OS-C (VELOS, chassis-based) | `<blade>/<port>.<subport>` | `1/1.0` | VELOS chassis have multiple blades, so the blade number is a real, meaningful prefix here (unlike TMOS single-appliance platforms, where it's always `1`). `.<subport>` matters when a high-speed port is broken out into multiple lower-speed logical ports. |
 
 Source: [F5 rSeries Planning Guide -- Initial Setup of the rSeries Network Layer](https://clouddocs.f5.com/training/community/rseries-training/html/initial_setup_of_rseries_network_layer.html#network-settings-interfaces).
 
-If your migration target is **rSeries** (the common i-Series replacement), map `bigip_net_interfaces` entries to the `<port>.0` convention, not `<blade>/<port>.<subport>` -- despite what F5OS documentation for VELOS uses, a single rSeries appliance has no blade prefix. If your target is **VELOS**, use the `<blade>/<port>.<subport>` form instead, and additionally decide which blade a given interface should land on (there is no TMOS-side concept to derive this from -- it's a target-platform capacity-planning decision).
+If your migration target is **rSeries** (the common iSeries replacement), map `bigip_net_interfaces` entries to the `<port>.0` convention, not `<blade>/<port>.<subport>` -- despite what F5OS documentation for VELOS uses, a single rSeries appliance has no blade prefix. If your target is **VELOS**, use the `<blade>/<port>.<subport>` form instead, and additionally decide which blade a given interface should land on (there is no TMOS-side concept to derive this from -- it's a target-platform capacity-planning decision).
 
 ### Port groups: an rSeries-only prerequisite with no TMOS equivalent
 
@@ -30,7 +30,7 @@ Before an rSeries interface can be used at all, its **port group** must be confi
 - Low-speed ports (`3.0`-`10.0`, and `13.0`-`20.0` on r10000/r12000) can each be configured independently as 10Gb or 25Gb.
 - Changing a port group's mode requires an appliance **reboot** (it reloads a different FPGA bitstream).
 
-Plan port group modes based on the negotiated speed (`media_active`) `bigip_net_interfaces` reports for each i-Series interface you're mapping over, before attempting to configure the equivalent rSeries interface.
+Plan port group modes based on the negotiated speed (`media_active`) `bigip_net_interfaces` reports for each iSeries interface you're mapping over, before attempting to configure the equivalent rSeries interface.
 
 ## Trunk -> LAG mapping is not 1:1
 
@@ -65,7 +65,7 @@ Source: [F5 rSeries Planning Guide -- Network Settings -> LAGs](https://clouddoc
 
 ## Summary
 
-1. Extract i-Series interfaces/trunks/VLANs with `bigip_net_interfaces`/`bigip_net_trunks`/`bigip_net_vlans` (or run `scripts/extract-sys-settings.sh`, which extracts all three and derives the `interface_vlans` map described below in one pass). Use the singular `bigip_net_trunk`/`bigip_net_vlan` data sources instead when you only need to look up one already-known trunk or VLAN by name.
+1. Extract iSeries interfaces/trunks/VLANs with `bigip_net_interfaces`/`bigip_net_trunks`/`bigip_net_vlans` (or run `scripts/extract-sys-settings.sh`, which extracts all three and derives the `interface_vlans` map described below in one pass). Use the singular `bigip_net_trunk`/`bigip_net_vlan` data sources instead when you only need to look up one already-known trunk or VLAN by name.
 2. Decide your migration target (rSeries vs VELOS) and translate names using the tables above -- **do not** assume a single naming scheme applies to both.
 3. For rSeries, plan port group modes from each interface's `media_active` speed *before* interface/LAG configuration; changing a port group later requires a reboot.
 4. For trunks, remember F5OS LAG membership is set on each *member interface* (`aggregate-id`), not on the LAG object itself -- there is no single-object copy from a TMOS trunk's `interfaces` list.

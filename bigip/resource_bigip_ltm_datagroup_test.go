@@ -195,6 +195,56 @@ func TestAccBigipLtmDataGroup_import(t *testing.T) {
 	})
 }
 
+// '&' in a record name must reach BIG-IP unescaped and survive the read-back with no plan diff.
+func TestAccBigipLtmDataGroup_AmpersandInRecordName(t *testing.T) {
+	name := "/" + TestPartition + "/test-datagroup-amp"
+	recordName := "301 https://www.example.com?param=something&amper=sand"
+	config := `
+	resource "bigip_ltm_datagroup" "test-datagroup-amp" {
+		name = "` + name + `"
+		type = "string"
+		record {
+			name = "` + recordName + `"
+			data = ""
+		}
+	}`
+	resource.Test(t, resource.TestCase{
+		PreCheck: func() {
+			testAcctPreCheck(t)
+		},
+		Providers:    testAccProviders,
+		CheckDestroy: testCheckDataGroupDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: config,
+				Check: resource.ComposeTestCheckFunc(
+					testCheckDataGroupExists(name),
+					testCheckDataGroupHasRecord(name, recordName),
+				),
+			},
+		},
+	})
+}
+
+func testCheckDataGroupHasRecord(name, recordName string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		client := testAccProvider.Meta().(*bigip.BigIP)
+		datagroup, err := client.GetInternalDataGroup(name)
+		if err != nil {
+			return fmt.Errorf("Error while fetching Data Group: %v ", err)
+		}
+		if datagroup == nil {
+			return fmt.Errorf("Data Group %s not found", name)
+		}
+		for _, r := range datagroup.Records {
+			if r.Name == recordName {
+				return nil
+			}
+		}
+		return fmt.Errorf("Data Group %s has no record named %q, got %v", name, recordName, datagroup.Records)
+	}
+}
+
 func testCheckDataGroupExists(name string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		client := testAccProvider.Meta().(*bigip.BigIP)

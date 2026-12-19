@@ -226,7 +226,8 @@ type dataGroupDTO struct {
 }
 
 func (p *DataGroup) MarshalJSON() ([]byte, error) {
-	return json.Marshal(dataGroupDTO{
+	// jsonMarshal (not json.Marshal) so '&', '<' and '>' in record names are not \u-escaped; BIG-IP rejects the escaped form.
+	return jsonMarshal(dataGroupDTO{
 		Name:       p.Name,
 		Partition:  p.Partition,
 		FullPath:   p.FullPath,
@@ -836,6 +837,7 @@ type PolicyRuleAction struct {
 	Expression         string `json:"expression,omitempty"`
 	Extension          string `json:"extension,omitempty"`
 	Facility           string `json:"facility,omitempty"`
+	Flow               bool   `json:"flow,omitempty"`
 	Forward            bool   `json:"forward,omitempty"`
 	FromProfile        string `json:"fromProfile,omitempty"`
 	Hash               bool   `json:"hash,omitempty"`

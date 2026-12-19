@@ -606,6 +606,35 @@ func TestAccBigipLtmPolicy_Issue1128(t *testing.T) {
 	})
 }
 
+func TestAccBigipLtmPolicy_flow_reset(t *testing.T) {
+	t.Parallel()
+	policyName := fmt.Sprintf("/%s/test-policy-flow-reset", TestPartition)
+	resource.Test(t, resource.TestCase{
+		PreCheck: func() {
+			testAcctPreCheckVersion(t, "21.1.0")
+		},
+		Providers:    testAccProviders,
+		CheckDestroy: testCheckPolicysDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: testaccbigipltmpolicyFlowReset(policyName),
+				Check: resource.ComposeTestCheckFunc(
+					testCheckPolicyExists(policyName),
+					resource.TestCheckResourceAttr("bigip_ltm_policy.flow-reset-policy", "name", policyName),
+					resource.TestCheckResourceAttr("bigip_ltm_policy.flow-reset-policy", "strategy", "first-match"),
+					resource.TestCheckResourceAttr("bigip_ltm_policy.flow-reset-policy", "rule.#", "1"),
+					resource.TestCheckResourceAttr("bigip_ltm_policy.flow-reset-policy", "rule.0.name", "default"),
+					resource.TestCheckResourceAttr("bigip_ltm_policy.flow-reset-policy", "rule.0.action.#", "1"),
+					resource.TestCheckResourceAttr("bigip_ltm_policy.flow-reset-policy", "rule.0.action.0.flow", "true"),
+					resource.TestCheckResourceAttr("bigip_ltm_policy.flow-reset-policy", "rule.0.action.0.reset", "true"),
+					resource.TestCheckResourceAttr("bigip_ltm_policy.flow-reset-policy", "rule.0.action.0.request", "true"),
+					resource.TestCheckResourceAttr("bigip_ltm_policy.flow-reset-policy", "rule.0.action.0.connection", "false"),
+				),
+			},
+		},
+	})
+}
+
 func testCheckPolicyExists(name string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		client := testAccProvider.Meta().(*bigip.BigIP)
@@ -997,4 +1026,22 @@ locals {
 }
 `
 	return tfConfig
+}
+
+func testaccbigipltmpolicyFlowReset(policyName string) string {
+	return fmt.Sprintf(`
+resource "bigip_ltm_policy" "flow-reset-policy" {
+  name     = "%s"
+  strategy = "first-match"
+  requires = ["http"]
+  rule {
+    name = "default"
+    action {
+      flow    = true
+      reset   = true
+      request = true
+    }
+  }
+}
+`, policyName)
 }

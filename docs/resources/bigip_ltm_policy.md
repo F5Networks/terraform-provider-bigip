@@ -37,6 +37,21 @@ resource "bigip_ltm_policy" "test-policy" {
   }
   depends_on = [bigip_ltm_pool.mypool]
 }
+
+# Reset connection on BIG-IP 21.1.x+
+resource "bigip_ltm_policy" "reset_policy" {
+  name     = "/Common/reset_policy"
+  strategy = "first-match"
+  requires = ["http"]
+  rule {
+    name = "default"
+    action {
+      request = true
+      flow    = true
+      reset   = true
+    }
+  }
+}
 ```
 
 ## Argument Reference
@@ -195,6 +210,7 @@ resource "bigip_ltm_policy" "test-policy" {
     * `expression`
     * `extension`
     * `facility`
+    * `flow`
     * `forward`
     * `from_profile`
     * `hash`

@@ -708,6 +708,152 @@ resource "%[1]s" "%[3]s" {
 `, resName, parentName, childName, childAuthenticate)
 }
 
+// The two tests below cover the reported case of changing only the child's
+// cert/key (AUTOTOOL-5500): a PATCH of the child must not turn the options it
+// inherits from the parent into an explicit "options" line. One test uses the
+// top-level cert/key attributes, the other the cert_key_chain block.
+func TestAccBigipLtmProfileClientSsl_ChildInheritanceSurvivesCertKeyChange(t *testing.T) {
+	testAccChildInheritanceSurvivesCertKeyChange(t, "test-ClientSsl-CertParent", "test-ClientSsl-CertChild", false)
+}
+
+func TestAccBigipLtmProfileClientSsl_ChildInheritanceSurvivesCertKeyChainBlockChange(t *testing.T) {
+	testAccChildInheritanceSurvivesCertKeyChange(t, "test-ClientSsl-ChainParent", "test-ClientSsl-ChainChild", true)
+}
+
+func testAccChildInheritanceSurvivesCertKeyChange(t *testing.T, parentName, childName string, chainBlock bool) {
+	t.Parallel()
+	childFullName := fmt.Sprintf("/%s/%s", TestPartition, childName)
+	childResName := fmt.Sprintf("%s.%s", resName, childName)
+
+	resource.Test(t, resource.TestCase{
+		PreCheck: func() {
+			testAcctPreCheck(t)
+		},
+		Providers:    testAccProviders,
+		CheckDestroy: testCheckClientSslDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: testaccbigipltmprofileclientsslInheritanceCertConfig(parentName, childName, false, chainBlock),
+				Check: resource.ComposeTestCheckFunc(
+					testCheckClientSslExists(childFullName),
+					testCheckClientSslNoExplicitOptions(childFullName),
+					func(s *terraform.State) error {
+						client := testAccProvider.Meta().(*bigip.BigIP)
+						prof, err := client.GetClientSSLProfile(childFullName)
+						if err != nil {
+							return err
+						}
+						if chainBlock {
+							if len(prof.CertKeyChain) == 0 {
+								return fmt.Errorf("expected cert_key_chain to be populated on profile %s", childFullName)
+							}
+							found := false
+							for _, item := range prof.CertKeyChain {
+								if item.Name == childName && item.Cert == "/Common/default.crt" && item.Key == "/Common/default.key" {
+									found = true
+									break
+								}
+							}
+							if !found {
+								return fmt.Errorf("expected cert_key_chain entry for %s with default cert/key, got %+v", childName, prof.CertKeyChain)
+							}
+						} else if prof.Cert != "/Common/default.crt" || prof.Key != "/Common/default.key" {
+							return fmt.Errorf("expected cert/key to be /Common/default.crt and /Common/default.key, got cert=%q key=%q", prof.Cert, prof.Key)
+						}
+						return nil
+					},
+				),
+			},
+			{
+				Config: testaccbigipltmprofileclientsslInheritanceCertConfig(parentName, childName, true, chainBlock),
+				Check: resource.ComposeTestCheckFunc(
+					testCheckClientSslExists(childFullName),
+					testCheckClientSslNoExplicitOptions(childFullName),
+					func(s *terraform.State) error {
+						client := testAccProvider.Meta().(*bigip.BigIP)
+						prof, err := client.GetClientSSLProfile(childFullName)
+						if err != nil {
+							return err
+						}
+						expectedCert := fmt.Sprintf("/Common/%s.crt", childName)
+						expectedKey := fmt.Sprintf("/Common/%s.key", childName)
+						if chainBlock {
+							if len(prof.CertKeyChain) == 0 {
+								return fmt.Errorf("expected cert_key_chain to be populated on profile %s", childFullName)
+							}
+							found := false
+							for _, item := range prof.CertKeyChain {
+								if item.Name == childName && item.Cert == expectedCert && item.Key == expectedKey {
+									found = true
+									break
+								}
+							}
+							if !found {
+								return fmt.Errorf("expected cert_key_chain entry for %s with %s and %s, got %+v", childName, expectedCert, expectedKey, prof.CertKeyChain)
+							}
+						} else if prof.Cert != expectedCert || prof.Key != expectedKey {
+							return fmt.Errorf("expected cert/key to be %s and %s, got cert=%q key=%q", expectedCert, expectedKey, prof.Cert, prof.Key)
+						}
+						return nil
+					},
+					func(s *terraform.State) error {
+						if !chainBlock {
+							return resource.ComposeTestCheckFunc(
+								resource.TestCheckResourceAttr(childResName, "cert", fmt.Sprintf("/Common/%s.crt", childName)),
+								resource.TestCheckResourceAttr(childResName, "key", fmt.Sprintf("/Common/%s.key", childName)),
+							)(s)
+						}
+						return nil
+					},
+				),
+			},
+		},
+	})
+}
+
+func testaccbigipltmprofileclientsslInheritanceCertConfig(parentName, childName string, newCert, chainBlock bool) string {
+	cert, key := "/Common/default.crt", "/Common/default.key"
+	if newCert {
+		cert, key = fmt.Sprintf("/Common/%s.crt", childName), fmt.Sprintf("/Common/%s.key", childName)
+	}
+	childCert := fmt.Sprintf(`
+  cert          = "%s"
+  key           = "%s"`, cert, key)
+	if chainBlock {
+		childCert = fmt.Sprintf(`
+  cert_key_chain {
+    name  = "%s"
+    cert  = "%s"
+    key   = "%s"
+  }`, childName, cert, key)
+	}
+	return fmt.Sprintf(`
+resource "bigip_ssl_certificate" "inherit-cert" {
+  name      = "%[3]s.crt"
+  content   = file("`+dir+`/../examples/servercert.crt")
+  partition = "Common"
+}
+
+resource "bigip_ssl_key" "inherit-key" {
+  name      = "%[3]s.key"
+  content   = file("`+dir+`/../examples/serverkey.key")
+  partition = "Common"
+}
+
+resource "%[1]s" "%[2]s" {
+  name          = "/Common/%[2]s"
+  defaults_from = "/Common/clientssl"
+  tm_options    = ["no-tlsv1.3"]
+}
+
+resource "%[1]s" "%[3]s" {
+  name          = "/Common/%[3]s"
+  defaults_from = %[1]s.%[2]s.name%[4]s
+  depends_on    = [bigip_ssl_certificate.inherit-cert, bigip_ssl_key.inherit-key]
+}
+`, resName, parentName, childName, childCert)
+}
+
 // TestAccBigipLtmProfileClientSsl_ChildInheritanceAuditOtherFields is the
 // device-level regression coverage for the audit of every Optional+Computed
 // field on this resource beyond tm_options (see

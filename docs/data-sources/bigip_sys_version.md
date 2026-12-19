@@ -10,7 +10,7 @@ description: |-
 
 Use this data source (`bigip_sys_version`) to retrieve the BIG-IP system's running TMOS version and platform information. `sys/version` (and the platform information supplemented from `sys/hardware`) is read-only system information -- there's nothing to filter by -- so this data source takes no arguments.
 
-This is useful for migration tooling that needs to determine the currently running version/build in order to select a matching r-Series/VELOS tenant image (see [`scripts/inventory-tmos-version.sh`](https://github.com/F5Networks/terraform-provider-bigip/blob/main/scripts/inventory-tmos-version.sh), which derives the same recommended tenant image filename via a `bigip_command`-based `tmsh` parse instead).
+This is useful for migration tooling that needs to determine the currently running version/build in order to select a matching rSeries/VELOS tenant image (see [`scripts/inventory-tmos-version.sh`](https://github.com/F5Networks/terraform-provider-bigip/blob/main/scripts/inventory-tmos-version.sh), which derives the same recommended tenant image filename via a `bigip_command`-based `tmsh` parse instead).
 
 ## Example Usage
 

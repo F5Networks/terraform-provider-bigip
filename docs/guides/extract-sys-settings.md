@@ -1,18 +1,18 @@
 ---
-page_title: "Extracting i-Series system settings for F5OS/r-Series migration"
+page_title: "Extracting iSeries system settings for F5OS/rSeries migration"
 description: |-
-  How to use scripts/extract-sys-settings.sh to extract DNS, NTP, SNMP, syslog, auth (LDAP/RADIUS/TACACS+), local user, VLAN (including VLAN-to-interface tagging), self IP, route, physical interface, and trunk (LAG) settings from a BIG-IP i-Series device for use in an r-Series (F5OS) migration.
+  How to use scripts/extract-sys-settings.sh to extract DNS, NTP, SNMP, syslog, auth (LDAP/RADIUS/TACACS+), local user, VLAN (including VLAN-to-interface tagging), self IP, route, physical interface, and trunk (LAG) settings from a BIG-IP iSeries device for use in an rSeries (F5OS) migration.
 ---
 
-# Extracting i-Series system settings for F5OS/r-Series migration
+# Extracting iSeries system settings for F5OS/rSeries migration
 
-`scripts/extract-sys-settings.sh` is Phase 1 of an i-Series -> r-Series (F5OS)
+`scripts/extract-sys-settings.sh` is Phase 1 of an iSeries -> rSeries (F5OS)
 migration workflow (see [Inventorying TMOS version and
 hardware](inventory-tmos-version.html) for the prerequisite Phase 0 step of
 identifying the correct F5OS tenant image before starting): it reads DNS,
 NTP, SNMP, syslog, auth (LDAP/RADIUS/TACACS+), local user-account, VLAN,
 self IP, route, physical interface, and trunk (LAG) settings from a live
-BIG-IP i-Series device and writes them out as two JSON documents for a
+BIG-IP iSeries device and writes them out as two JSON documents for a
 downstream Phase 2 process to consume (e.g. applying equivalent settings
 at the F5OS layer): a general settings dump, and a derived
 `interface_vlans` map suited for `f5os_interface`/`f5os_lag`'s
@@ -22,10 +22,10 @@ naming-convention guide](interface-trunk-mapping.html) when mapping the
 interface/trunk portion of the output to F5OS, and [Generating and
 downloading a UCS backup](generate-ucs-backup.html) for the separate Phase 2
 step that captures the full BIG-IP configuration as a UCS archive for
-restoration on the r-Series tenant.
+restoration on the rSeries tenant.
 
-For the full cross-repo phase sequence, see the [overall i-Series to
-r-Series migration flow](iseries-to-rseries-migration-flow.html).
+For the full cross-repo phase sequence, see the [overall iSeries to
+rSeries migration flow](iseries-to-rseries-migration-flow.html).
 
 This is a standalone shell script, not a Terraform resource or data source
 you write into your own configuration -- run it directly:
@@ -76,7 +76,7 @@ generated conditionally alongside the auth/syslog resources.
 ## Prerequisites
 
 - `terraform` CLI, `curl`, and `jq` in `PATH`.
-- Network access from wherever you run the script to the i-Series
+- Network access from wherever you run the script to the iSeries
   management address.
 - A BIG-IP account with read access to `/mgmt/tm/sys/*`, `/mgmt/tm/auth/*`,
   and `/mgmt/tm/net/*`.
@@ -87,7 +87,7 @@ Same convention as the provider itself:
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
-| `BIGIP_HOST` | yes | -- | Management address of the i-Series device |
+| `BIGIP_HOST` | yes | -- | Management address of the iSeries device |
 | `BIGIP_USER` | yes | -- | BIG-IP username |
 | `BIGIP_PASSWORD` | yes | -- | BIG-IP password |
 | `BIGIP_PORT` | no | `443` | Management port |

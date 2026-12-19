@@ -1,14 +1,14 @@
 ---
-page_title: "Inventorying TMOS version and hardware for F5OS/r-Series migration"
+page_title: "Inventorying TMOS version and hardware for F5OS/rSeries migration"
 description: |-
-  How to use scripts/inventory-tmos-version.sh to extract the exact TMOS version, build, and platform/hardware info from a BIG-IP i-Series device via the bigip_command resource, and derive the recommended F5OS tenant image filename for an r-Series migration.
+  How to use scripts/inventory-tmos-version.sh to extract the exact TMOS version, build, and platform/hardware info from a BIG-IP iSeries device via the bigip_command resource, and derive the recommended F5OS tenant image filename for an rSeries migration.
 ---
 
-# Inventorying TMOS version and hardware for F5OS/r-Series migration
+# Inventorying TMOS version and hardware for F5OS/rSeries migration
 
 `scripts/inventory-tmos-version.sh` is Phase 0 (a prerequisite step) of an
-i-Series -> r-Series (F5OS) migration workflow: it runs `tmsh show sys
-version` and `tmsh show sys hardware` on a live BIG-IP i-Series device via
+iSeries -> rSeries (F5OS) migration workflow: it runs `tmsh show sys
+version` and `tmsh show sys hardware` on a live BIG-IP iSeries device via
 this provider's [`bigip_command`](../resources/bigip_command.html)
 resource, captures the platform model/hardware info and exact TMOS
 version/build, and derives the recommended F5OS tenant image filename (and
@@ -18,8 +18,8 @@ of the migration ([Phase 1](extract-sys-settings.html): extracting system
 settings; [Phase 2](generate-ucs-backup.html): generating a UCS backup)
 begins.
 
-For the full cross-repo phase sequence, see the [overall i-Series to
-r-Series migration flow](iseries-to-rseries-migration-flow.html).
+For the full cross-repo phase sequence, see the [overall iSeries to
+rSeries migration flow](iseries-to-rseries-migration-flow.html).
 
 This is a standalone shell script, not a Terraform resource or data
 source you write into your own configuration -- run it directly:
@@ -73,7 +73,7 @@ Types](https://clouddocs.f5.com/training/community/rseries-training/html/rseries
 The `<version>-<build>` portion comes directly from the parsed `tmsh show
 sys version` output, so this script constructs it exactly. It does
 **not** guess the remaining two segments, since neither is derivable from
-the source i-Series device alone:
+the source iSeries device alone:
 
 - **`<TYPE>`** is one of `T1`, `T2`, `T4`, or `ALL`, trading tenant disk
   footprint against in-place upgrade support -- this is an operator
@@ -113,7 +113,7 @@ alone.
 ## Prerequisites
 
 - `terraform` CLI and `jq` in `PATH`.
-- Network access from wherever you run the script to the i-Series
+- Network access from wherever you run the script to the iSeries
   management address.
 - A BIG-IP account with permission to run `tmsh show sys version` and
   `tmsh show sys hardware` (available to any authenticated account by
@@ -125,7 +125,7 @@ Same convention as the provider itself:
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
-| `BIGIP_HOST` | yes | -- | Management address of the i-Series device |
+| `BIGIP_HOST` | yes | -- | Management address of the iSeries device |
 | `BIGIP_USER` | yes | -- | BIG-IP username |
 | `BIGIP_PASSWORD` | yes | -- | BIG-IP password |
 | `BIGIP_PORT` | no | `443` | Management port |

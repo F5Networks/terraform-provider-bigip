@@ -8,6 +8,7 @@ package bigip
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"testing"
@@ -83,6 +84,82 @@ func TestUnitResourceBigipLtmDataGroupCreate_InternalNoRecords(t *testing.T) {
 	diags := resourceBigipLtmDataGroupCreate(context.Background(), d, client)
 	require.False(t, diags.HasError(), "unexpected create error: %v", diags)
 	require.Equal(t, name, d.Id())
+}
+
+// BIG-IP rejects the \u0026 escape for '&' in record names, so the request body must carry it raw.
+func TestUnitResourceBigipLtmDataGroupCreate_InternalAmpersandNotEscaped(t *testing.T) {
+	name := "/Common/test-dg"
+	recName := "/Common/amp 301 https://example.com?a=1&b=2"
+	mangled := "/mgmt/tm/ltm/data-group/internal/" + MangleFullPath(name)
+
+	var body string
+	mux, client := NewUnitTestServer(t)
+	mux.HandleFunc("/mgmt/tm/ltm/data-group/internal", func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		body = string(b)
+		_, _ = fmt.Fprint(w, `{}`)
+	})
+	mux.HandleFunc(mangled, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprintf(w, `{"name":"test-dg","fullPath":"%s","type":"string","records":[{"name":"%s"}]}`, name, recName)
+	})
+
+	r := resourceBigipLtmDataGroup()
+	d := NewTestResourceData(t, r, map[string]interface{}{
+		"name":     name,
+		"type":     "string",
+		"internal": true,
+		"record": []interface{}{
+			map[string]interface{}{"name": recName, "data": ""},
+		},
+	}, "")
+
+	diags := resourceBigipLtmDataGroupCreate(context.Background(), d, client)
+	require.False(t, diags.HasError(), "unexpected create error: %v", diags)
+	require.Contains(t, body, "a=1&b=2")
+	require.NotContains(t, body, `\u0026`)
+}
+
+// ---------------------------------------------------------------------
+// Update
+// ---------------------------------------------------------------------
+
+// BIG-IP rejects the \u0026 escape for '&' in record names, so the PUT body must carry it raw.
+func TestUnitResourceBigipLtmDataGroupUpdate_InternalAmpersandNotEscaped(t *testing.T) {
+	name := "/Common/test-dg"
+	recName := "/Common/amp 301 https://example.com?a=1&b=2<c>"
+	mangled := "/mgmt/tm/ltm/data-group/internal/" + MangleFullPath(name)
+
+	var body string
+	mux, client := NewUnitTestServer(t)
+	mux.HandleFunc("/mgmt/tm/cli/version", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprint(w, `{"entries":{"https://localhost/mgmt/tm/cli/version/0":{"nestedStats":{"entries":{"active":{"description":"BIG-IP_v17.1.0"}}}}}}`)
+	})
+	mux.HandleFunc(mangled, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPut {
+			b, _ := io.ReadAll(r.Body)
+			body = string(b)
+			_, _ = fmt.Fprint(w, `{}`)
+			return
+		}
+		_, _ = fmt.Fprintf(w, `{"name":"test-dg","fullPath":"%s","type":"string","records":[{"name":"%s"}]}`, name, recName)
+	})
+
+	r := resourceBigipLtmDataGroup()
+	d := NewTestResourceData(t, r, map[string]interface{}{
+		"name":     name,
+		"type":     "string",
+		"internal": true,
+		"record": []interface{}{
+			map[string]interface{}{"name": recName, "data": ""},
+		},
+	}, name)
+
+	diags := resourceBigipLtmDataGroupUpdate(context.Background(), d, client)
+	require.False(t, diags.HasError(), "unexpected update error: %v", diags)
+	require.Contains(t, body, "a=1&b=2<c>")
+	require.NotContains(t, body, `\u0026`)
+	require.NotContains(t, body, `\u003c`)
+	require.NotContains(t, body, `\u003e`)
 }
 
 func TestUnitResourceBigipLtmDataGroupCreate_InternalError(t *testing.T) {

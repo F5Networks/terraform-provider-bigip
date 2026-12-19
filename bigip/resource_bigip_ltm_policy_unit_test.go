@@ -80,6 +80,13 @@ func TestResourceBigipLtmPolicySchema(t *testing.T) {
 	ruleSchema, ok := r.Schema["rule"]
 	require.True(t, ok)
 	assert.Equal(t, schema.TypeList, ruleSchema.Type)
+
+	actionSchema := ruleSchema.Elem.(*schema.Resource).Schema["action"].Elem.(*schema.Resource).Schema
+	flowSchema, ok := actionSchema["flow"]
+	require.True(t, ok)
+	assert.Equal(t, schema.TypeBool, flowSchema.Type)
+	assert.True(t, flowSchema.Optional)
+	assert.True(t, flowSchema.Computed)
 }
 
 // ---------------------------------------------------------------------
@@ -190,6 +197,105 @@ func TestDataToPolicyWithDisableAction(t *testing.T) {
 	assert.Empty(t, a.Pool)
 }
 
+func TestDataToPolicyWithFlowResetAction(t *testing.T) {
+	raw := map[string]interface{}{
+		"name": "/Common/v21test1",
+	}
+
+	flowAction := cty.ObjectVal(map[string]cty.Value{
+		"flow":       cty.True,
+		"reset":      cty.True,
+		"request":    cty.True,
+		"connection": cty.NullVal(cty.Bool),
+	})
+	rule := cty.ObjectVal(map[string]cty.Value{
+		"name":        cty.StringVal("default"),
+		"description": cty.NullVal(cty.String),
+		"action":      cty.ListVal([]cty.Value{flowAction}),
+		"condition":   cty.NullVal(cty.List(cty.EmptyObject)),
+	})
+	root := cty.ObjectVal(map[string]cty.Value{
+		"rule": cty.ListVal([]cty.Value{rule}),
+	})
+
+	d := policyResourceDataWithRawConfig(t, raw, root)
+	p := dataToPolicy("/Common/v21test1", d)
+
+	require.Len(t, p.Rules, 1)
+	require.Len(t, p.Rules[0].Actions, 1)
+	a := p.Rules[0].Actions[0]
+	assert.True(t, a.Flow)
+	assert.True(t, a.Reset)
+	assert.True(t, a.Request)
+	// Because connection was not explicitly set in raw config (null), the default connection=true
+	// should be suppressed when flow=true.
+	assert.False(t, a.Connection)
+}
+
+func TestDataToPolicyWithFlowResetActionExplicitConnection(t *testing.T) {
+	raw := map[string]interface{}{
+		"name": "/Common/v21test1",
+	}
+
+	flowAction := cty.ObjectVal(map[string]cty.Value{
+		"flow":       cty.True,
+		"reset":      cty.True,
+		"connection": cty.False,
+	})
+	rule := cty.ObjectVal(map[string]cty.Value{
+		"name":        cty.StringVal("default"),
+		"description": cty.NullVal(cty.String),
+		"action":      cty.ListVal([]cty.Value{flowAction}),
+		"condition":   cty.NullVal(cty.List(cty.EmptyObject)),
+	})
+	root := cty.ObjectVal(map[string]cty.Value{
+		"rule": cty.ListVal([]cty.Value{rule}),
+	})
+
+	d := policyResourceDataWithRawConfig(t, raw, root)
+	p := dataToPolicy("/Common/v21test1", d)
+
+	require.Len(t, p.Rules, 1)
+	require.Len(t, p.Rules[0].Actions, 1)
+	a := p.Rules[0].Actions[0]
+	assert.True(t, a.Flow)
+	assert.True(t, a.Reset)
+	assert.False(t, a.Connection)
+}
+
+func TestDataToPolicyWithLegacyShutdownAction(t *testing.T) {
+	raw := map[string]interface{}{
+		"name": "/Common/v17test1",
+	}
+
+	shutdownAction := cty.ObjectVal(map[string]cty.Value{
+		"request":    cty.True,
+		"shutdown":   cty.True,
+		"connection": cty.NullVal(cty.Bool),
+	})
+	rule := cty.ObjectVal(map[string]cty.Value{
+		"name":        cty.StringVal("default"),
+		"description": cty.NullVal(cty.String),
+		"action":      cty.ListVal([]cty.Value{shutdownAction}),
+		"condition":   cty.NullVal(cty.List(cty.EmptyObject)),
+	})
+	root := cty.ObjectVal(map[string]cty.Value{
+		"rule": cty.ListVal([]cty.Value{rule}),
+	})
+
+	d := policyResourceDataWithRawConfig(t, raw, root)
+	p := dataToPolicy("/Common/v17test1", d)
+
+	require.Len(t, p.Rules, 1)
+	require.Len(t, p.Rules[0].Actions, 1)
+	a := p.Rules[0].Actions[0]
+	assert.True(t, a.Shutdown)
+	assert.True(t, a.Request)
+	// For legacy shutdown without flow, connection defaults to true as before.
+	assert.True(t, a.Connection)
+	assert.False(t, a.Flow)
+}
+
 // ---------------------------------------------------------------------
 // policyToData
 // ---------------------------------------------------------------------
@@ -231,6 +337,47 @@ func TestPolicyToDataStrategyRegexFail(t *testing.T) {
 	}
 	diags := policyToData(p, d)
 	require.True(t, diags.HasError())
+}
+
+func TestConnectionDiffSuppressFunc(t *testing.T) {
+	r := resourceBigipLtmPolicy()
+	actionSchema := r.Schema["rule"].Elem.(*schema.Resource).Schema["action"].Elem.(*schema.Resource).Schema
+	connSchema := actionSchema["connection"]
+	require.NotNil(t, connSchema.DiffSuppressFunc)
+
+	d := policyResourceData(t, map[string]interface{}{
+		"name": "/Common/mypolicy",
+		"rule": []interface{}{
+			map[string]interface{}{
+				"name": "default",
+				"action": []interface{}{
+					map[string]interface{}{
+						"flow":  true,
+						"reset": true,
+					},
+				},
+			},
+		},
+	})
+
+	// When flow is true, old="false" and new="true" should be suppressed
+	assert.True(t, connSchema.DiffSuppressFunc("rule.0.action.0.connection", "false", "true", d))
+
+	// When flow is not set, should not be suppressed
+	dNoFlow := policyResourceData(t, map[string]interface{}{
+		"name": "/Common/mypolicy",
+		"rule": []interface{}{
+			map[string]interface{}{
+				"name": "default",
+				"action": []interface{}{
+					map[string]interface{}{
+						"reset": true,
+					},
+				},
+			},
+		},
+	})
+	assert.False(t, connSchema.DiffSuppressFunc("rule.0.action.0.connection", "false", "true", dNoFlow))
 }
 
 func TestPolicyToDataDescriptionGetOk(t *testing.T) {
@@ -293,6 +440,13 @@ func TestFlattenPolicyRuleActionsAndConditions(t *testing.T) {
 	assert.Equal(t, true, m["forward"])
 	assert.Equal(t, "/Common/pool1", m["pool"])
 
+	flowActions := []bigip.PolicyRuleAction{{Flow: true, Reset: true}}
+	fatt := flattenPolicyRuleActions(flowActions)
+	require.Len(t, fatt, 1)
+	fm := fatt[0].(map[string]interface{})
+	assert.Equal(t, true, fm["flow"])
+	assert.Equal(t, true, fm["reset"])
+
 	conditions := []bigip.PolicyRuleCondition{{HttpUri: true, Contains: true}}
 	catt := flattenPolicyRuleConditions(conditions)
 	require.Len(t, catt, 1)
@@ -306,6 +460,7 @@ func TestInterfaceToResourceData(t *testing.T) {
 		Name:    "0",
 		Forward: true,
 		Pool:    "/Common/mypool",
+		Flow:    true,
 	}
 	m := interfaceToResourceData(a)
 	// "name" field is always excluded.
@@ -313,6 +468,7 @@ func TestInterfaceToResourceData(t *testing.T) {
 	assert.False(t, hasName)
 	assert.Equal(t, true, m["forward"])
 	assert.Equal(t, "/Common/mypool", m["pool"])
+	assert.Equal(t, true, m["flow"])
 	// Zero-value fields should be omitted.
 	_, hasCache := m["cache"]
 	assert.False(t, hasCache)
@@ -351,6 +507,72 @@ func TestResourceBigipLtmPolicyCreateSuccess(t *testing.T) {
 	diags := resourceBigipLtmPolicyCreate(context.Background(), d, client)
 	require.False(t, diags.HasError(), "unexpected error: %v", diags)
 	assert.Equal(t, "/Common/mypolicy", d.Id())
+}
+
+func TestResourceBigipLtmPolicyCreate_FlowReset(t *testing.T) {
+	var postBodies []string
+	mux := http.NewServeMux()
+	mux.HandleFunc("/mgmt/tm/ltm/policy", func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, http.MethodPost, r.Method)
+		body := make([]byte, r.ContentLength)
+		_, _ = r.Body.Read(body)
+		postBodies = append(postBodies, string(body))
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprint(w, `{}`)
+	})
+	mux.HandleFunc("/mgmt/tm/ltm/policy/~Common~v21test1", func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, http.MethodGet, r.Method)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprint(w, `{"name":"v21test1","fullPath":"/Common/v21test1","strategy":"/Common/first-match"}`)
+	})
+	mux.HandleFunc("/mgmt/tm/ltm/policy/~Common~v21test1/rules", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprint(w, `{"items":[{"name":"default"}]}`)
+	})
+	mux.HandleFunc("/mgmt/tm/ltm/policy/~Common~v21test1/rules/default/actions", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprint(w, `{"items":[{"name":"0","flow":true,"reset":true,"request":true}]}`)
+	})
+	mux.HandleFunc("/mgmt/tm/ltm/policy/~Common~v21test1/rules/default/conditions", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprint(w, `{"items":[]}`)
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	client := newDatasourceTestClient(server.URL)
+	client.Teem = true
+
+	flowAction := cty.ObjectVal(map[string]cty.Value{
+		"flow":       cty.True,
+		"reset":      cty.True,
+		"request":    cty.True,
+		"connection": cty.NullVal(cty.Bool),
+	})
+	rule := cty.ObjectVal(map[string]cty.Value{
+		"name":        cty.StringVal("default"),
+		"description": cty.NullVal(cty.String),
+		"action":      cty.ListVal([]cty.Value{flowAction}),
+		"condition":   cty.NullVal(cty.List(cty.EmptyObject)),
+	})
+	root := cty.ObjectVal(map[string]cty.Value{
+		"rule": cty.ListVal([]cty.Value{rule}),
+	})
+
+	d := policyResourceDataWithRawConfig(t, map[string]interface{}{
+		"name":     "/Common/v21test1",
+		"strategy": "/Common/first-match",
+	}, root)
+
+	diags := resourceBigipLtmPolicyCreate(context.Background(), d, client)
+	require.False(t, diags.HasError(), "unexpected error: %v", diags)
+	assert.Equal(t, "/Common/v21test1", d.Id())
+
+	// Verify the create POST payload includes flow and reset without connection: true.
+	require.NotEmpty(t, postBodies)
+	createBody := postBodies[0]
+	assert.Contains(t, createBody, `"flow":true`)
+	assert.Contains(t, createBody, `"reset":true`)
+	assert.NotContains(t, createBody, `"connection":true`)
 }
 
 func TestResourceBigipLtmPolicyCreateBadName(t *testing.T) {

@@ -1,25 +1,26 @@
 ---
-page_title: "Generating and downloading a UCS backup for F5OS/r-Series migration"
+page_title: "Generating and downloading a UCS backup for F5OS/rSeries migration"
 description: |-
-  How to use scripts/generate-ucs-backup.sh to generate a full UCS (User Configuration Set) archive on a BIG-IP i-Series device via the bigip_command resource, and download it locally via the iControl REST file-transfer API for upload to an r-Series tenant.
+  How to use scripts/generate-ucs-backup.sh to generate a full UCS (User Configuration Set) archive on a BIG-IP iSeries device via the bigip_command resource, and download it locally via the iControl REST file-transfer API for later upload to an rSeries tenant and load with `platform-migrate`.
 ---
 
-# Generating and downloading a UCS backup for F5OS/r-Series migration
+# Generating and downloading a UCS backup for F5OS/rSeries migration
 
-`scripts/generate-ucs-backup.sh` is Phase 2 of an i-Series -> r-Series
+`scripts/generate-ucs-backup.sh` is Phase 2 of an iSeries -> rSeries
 (F5OS) migration workflow (see [Inventorying TMOS version and
 hardware](inventory-tmos-version.html) for the prerequisite Phase 0 step,
-and [Extracting i-Series system settings](extract-sys-settings.html) for
+and [Extracting iSeries system settings](extract-sys-settings.html) for
 Phase 1): it generates a full UCS
-(User Configuration Set) backup archive on a live BIG-IP i-Series device
+(User Configuration Set) backup archive on a live BIG-IP iSeries device
 via this provider's [`bigip_command`](../resources/bigip_command.html)
 resource (`tmsh save sys ucs <filename>`), then downloads the resulting
 archive to local disk via the iControl REST bulk file-transfer API
-(`/mgmt/shared/file-transfer/ucs-downloads/<filename>`), ready for upload
-to an r-Series tenant in Phase 3.
+(`/mgmt/shared/file-transfer/ucs-downloads/<filename>`), ready for later
+upload to an rSeries tenant and load from inside BIG-IP with
+`platform-migrate`.
 
-For the full cross-repo phase sequence, see the [overall i-Series to
-r-Series migration flow](iseries-to-rseries-migration-flow.html).
+For the full cross-repo phase sequence, see the [overall iSeries to
+rSeries migration flow](iseries-to-rseries-migration-flow.html).
 
 This is a standalone shell script, not a Terraform resource or data
 source you write into your own configuration -- run it directly:
@@ -56,7 +57,7 @@ longer than a typical HTTP request timeout to produce.
 ## Prerequisites
 
 - `terraform` CLI, `curl`, and `jq` in `PATH`.
-- Network access from wherever you run the script to the i-Series
+- Network access from wherever you run the script to the iSeries
   management address.
 - A BIG-IP account with permission to run `tmsh save sys ucs` and
   `tmsh delete sys ucs`, to read the save's log file under `/tmp` via
@@ -69,7 +70,7 @@ Same convention as the provider itself, plus a few script-specific knobs:
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
-| `BIGIP_HOST` | yes | -- | Management address of the i-Series device |
+| `BIGIP_HOST` | yes | -- | Management address of the iSeries device |
 | `BIGIP_USER` | yes | -- | BIG-IP username |
 | `BIGIP_PASSWORD` | yes | -- | BIG-IP password |
 | `BIGIP_PORT` | no | `443` | Management port |
@@ -152,8 +153,12 @@ BIGIP_HOST=10.1.1.20 BIGIP_USER=admin BIGIP_PASSWORD='...' \
 ## Output
 
 The downloaded UCS archive at `<output_dir>/<ucs_filename>`, verified
-against the size BIG-IP itself reports for the archive -- ready for
-upload to the r-Series tenant in Phase 3 of the migration workflow. The
+against the size BIG-IP itself reports for the archive -- ready to upload
+to the rSeries tenant after tenant creation and then load inside BIG-IP
+with `load sys ucs <file> platform-migrate` as a later migration step. See
+[Uploading and loading a UCS backup on an rSeries/F5OS
+tenant](upload-and-load-ucs.html) (`scripts/upload-and-load-ucs.sh`) for
+Phase 7, which automates that upload and load. The
 Terraform working directory (`workdir`) is left in place afterward for
 inspection/debugging; nothing in it is cleaned up automatically except
 the temporary provider plugin/CLI-config files and download staging

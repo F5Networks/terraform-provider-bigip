@@ -24,6 +24,7 @@ import (
 	"time"
 
 	bigip "github.com/f5devcentral/go-bigip"
+	"github.com/hashicorp/go-version"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
@@ -274,6 +275,49 @@ func testAcctPreCheckFast(t *testing.T) {
 	client := testAcctBuildRawClient(t)
 	if err := ensureFastHealthy(client); err != nil {
 		t.Skipf("Skipping FAST acceptance test: %s", err)
+	}
+}
+
+// checkMinVersion compares currentVer against minVer using semver rules.
+// Returns shouldSkip (true if currentVer < minVer) and any parsing error.
+func checkMinVersion(currentVer, minVer string) (bool, error) {
+	current, err := version.NewVersion(currentVer)
+	if err != nil {
+		return false, fmt.Errorf("error parsing current BIG-IP version %q: %w", currentVer, err)
+	}
+	min, err := version.NewVersion(minVer)
+	if err != nil {
+		return false, fmt.Errorf("error parsing minimum required version %q: %w", minVer, err)
+	}
+	return current.LessThan(min), nil
+}
+
+// testAcctPreCheckVersion verifies the target BIG-IP meets a minimum TMOS
+// version and skips the test cleanly if the target device is running an older
+// version.
+func testAcctPreCheckVersion(t *testing.T, minVersion string) {
+	t.Helper()
+	testAcctPreCheck(t)
+
+	client := testAcctBuildRawClient(t)
+
+	var ver sysVersionResponse
+	found, err := restGet(client, "sys/version", &ver)
+	if err != nil || !found {
+		t.Fatalf("error retrieving system version for pre-check: %v", err)
+	}
+	fields := ver.firstEntry()
+	if fields == nil || fields["Version"].Description == "" {
+		t.Fatalf("system version response had no version entry")
+	}
+	currentVerStr := fields["Version"].Description
+
+	skip, err := checkMinVersion(currentVerStr, minVersion)
+	if err != nil {
+		t.Fatalf("%v", err)
+	}
+	if skip {
+		t.Skipf("Skipping acceptance test: requires BIG-IP TMOS >= %s, current is %s", minVersion, currentVerStr)
 	}
 }
 

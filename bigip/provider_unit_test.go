@@ -412,3 +412,75 @@ func TestRawConfigAttrIsSet_DottedPathPanics(t *testing.T) {
 		rawConfigAttrIsSet(d, "tm_options.0.nested")
 	}, "rawConfigAttrIsSet is documented as top-level-only; a dotted path must panic via cty.GetAttr, not silently return false")
 }
+
+func TestCheckMinVersion(t *testing.T) {
+	tests := []struct {
+		name       string
+		currentVer string
+		minVer     string
+		wantSkip   bool
+		wantErr    bool
+	}{
+		{
+			name:       "older version should skip",
+			currentVer: "17.5.1",
+			minVer:     "21.1.0",
+			wantSkip:   true,
+			wantErr:    false,
+		},
+		{
+			name:       "exact match should not skip",
+			currentVer: "21.1.0",
+			minVer:     "21.1.0",
+			wantSkip:   false,
+			wantErr:    false,
+		},
+		{
+			name:       "newer patch should not skip",
+			currentVer: "21.1.1",
+			minVer:     "21.1.0",
+			wantSkip:   false,
+			wantErr:    false,
+		},
+		{
+			name:       "newer minor should not skip",
+			currentVer: "21.2.0",
+			minVer:     "21.1.0",
+			wantSkip:   false,
+			wantErr:    false,
+		},
+		{
+			name:       "newer major should not skip",
+			currentVer: "22.0.0",
+			minVer:     "21.1.0",
+			wantSkip:   false,
+			wantErr:    false,
+		},
+		{
+			name:       "invalid current version returns error",
+			currentVer: "not-a-version",
+			minVer:     "21.1.0",
+			wantSkip:   false,
+			wantErr:    true,
+		},
+		{
+			name:       "invalid min version returns error",
+			currentVer: "21.1.0",
+			minVer:     "not-a-version",
+			wantSkip:   false,
+			wantErr:    true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			skip, err := checkMinVersion(tt.currentVer, tt.minVer)
+			if tt.wantErr {
+				require.Error(t, err)
+			} else {
+				require.NoError(t, err)
+				assert.Equal(t, tt.wantSkip, skip)
+			}
+		})
+	}
+}
